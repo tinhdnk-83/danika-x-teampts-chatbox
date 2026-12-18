@@ -1,0 +1,107 @@
+{
+  "name": "bong-bong-chat",
+  "productName": "BongBongChat",
+  "version": "1.0.0",
+  "description": "Bong bong chat cho Zalo PC",
+  "author": "Danika",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "BongBongChat.bat",
+    "dist": "node scripts/build-release.js --win",
+    "dist:win": "node scripts/build-release.js --win",
+    "dist:mac": "node scripts/build-release.js --mac"
+  },
+  "keywords": [],
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "zca-js": "^2.4.0"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "^26.18.0",
+    "javascript-obfuscator": "^5.12.1"
+  },
+  "build": {
+    "appId": "BongBongChat.Zalo",
+    "productName": "BongBongChat",
+    "copyright": "Copyright © 2026 Danika x TeamPTS",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "!assets/installer.nsh",
+      "package.json",
+      "!scripts/**",
+      "!dist/**",
+      "!.github/**",
+      "!*.bat",
+      "!*.md"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/zca-js/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "requestedExecutionLevel": "asInvoker",
+      "artifactName": "Danika-x-TeamPTS-Chatbox-Windows-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "packElevateHelper": false,
+      "allowToChangeInstallationDirectory": false,
+      "include": "assets/installer.nsh",
+      "runAfterFinish": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Danika x TeamPTS - Chatbox",
+      "uninstallDisplayName": "Danika x TeamPTS - Chatbox",
+      "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "category": "public.app-category.social-networking",
+      "darkModeSupport": true,
+      "artifactName": "Danika-x-TeamPTS-Chatbox-macOS-${version}-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "Danika x TeamPTS - Chatbox",
+      "icon": "assets/icon.png",
+      "contents": [
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
+  }
+}

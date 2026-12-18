@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+<title>Danika x TeamPTS - Chatbox</title>
+<link rel="stylesheet" href="chat.css" />
+</head>
+<body>
+  <canvas id="snow" class="snow hidden"></canvas>
+  <!-- Đăng nhập -->
+  <section id="login" class="hidden">
+    <div class="login-card">
+      <div class="logo">Zalo</div>
+      <h2>Đăng nhập Danika x TeamPTS - Chatbox</h2>
+      <p id="loginMsg" class="muted">Quét mã QR bằng ứng dụng Zalo trên điện thoại.</p>
+      <div id="qrBox"><img id="qrImg" alt="" /></div>
+      <button id="btnQr" class="primary">Lấy mã QR đăng nhập</button>
+      <p class="warn-text">⚠️ Ứng dụng dùng thư viện không chính thức (zca-js). Nên thử bằng tài khoản phụ trước.</p>
+    </div>
+  </section>
+
+  <!-- Chính -->
+  <section id="main" class="hidden">
+    <div id="banner" class="banner hidden"><span id="bannerText"></span><button id="bannerBtn">Kết nối lại</button></div>
+
+    <header class="head">
+      <div class="head-ava-wrap">
+        <div id="headAva" class="ava lg"></div>
+        <span id="dot" class="dot" title="Trạng thái kết nối Zalo"></span>
+      </div>
+      <div class="head-info">
+        <div id="headName" class="head-name">Danika x TeamPTS - Chatbox</div>
+        <div id="headSub" class="head-sub"></div>
+      </div>
+      <button id="btnOpenPc" class="outline">Mở Zalo PC</button>
+      <button id="btnOptions" class="gear" title="Option">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </header>
+
+    <div id="labelsBox" class="labels">
+      <div class="labels-title">Thẻ phân loại</div>
+      <div id="labelList" class="label-list"></div>
+      <div class="labels-foot"><button id="btnClearLabels" class="link-btn">Bỏ lọc</button><span class="muted small">Chưa chọn = hiện tất cả</span></div>
+    </div>
+
+    <nav class="tabs">
+      <button id="btnList" class="tab-list-btn" title="Danh sách hội thoại">☰</button>
+      <div id="tabStrip" class="tab-strip"></div>
+    </nav>
+
+    <!-- Danh sách hội thoại -->
+    <div id="listView" class="list-view hidden">
+      <input id="search" class="search" placeholder="Tìm hội thoại..." />
+      <div id="threadList"></div>
+    </div>
+
+    <!-- Tin nhắn -->
+    <div id="msgView" class="msg-view">
+      <div class="msg-wrap">
+        <div id="messages" class="messages"></div>
+        <button id="toBottom" class="to-bottom hidden" title="Xuống tin nhắn mới nhất">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 6 12 12 18 6"/><polyline points="6 12 12 18 18 12"/></svg>
+          <span id="toBottomBadge" class="tb-badge hidden"></span>
+        </button>
+      </div>
+
+      <!-- Bảng chọn Sticker / Emoji -->
+      <div id="picker" class="picker hidden">
+        <div class="picker-tabs">
+          <button data-tab="sticker" class="ptab">STICKER</button>
+          <button data-tab="emoji" class="ptab active">EMOJI</button>
+        </div>
+        <div id="pickEmoji" class="pick-body"></div>
+        <div id="pickSticker" class="pick-body hidden">
+          <input id="stickerSearch" class="sticker-search" placeholder="Tìm sticker: hi, ok, haha, yêu, buồn..." />
+          <div id="stickerKw" class="sticker-kw"></div>
+          <div id="stickerGrid"></div>
+        </div>
+      </div>
+
+      <!-- Gợi ý phím tắt tin nhắn mẫu (gõ /...) -->
+      <div id="qrSuggest" class="qr-suggest hidden"></div>
+
+      <!-- Ảnh đang chờ gửi (dán từ clipboard) -->
+      <div id="pending" class="pending hidden"></div>
+
+      <footer class="composer">
+        <textarea id="input" rows="1" spellcheck="false" placeholder="Nhập tin nhắn... (Ctrl+V để dán ảnh)"></textarea>
+        <button id="btnEmoji" class="emoji-btn" title="Sticker / Emoji">😊</button>
+        <button id="btnSend" class="send" title="Gửi (Enter)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>
+        </button>
+      </footer>
+    </div>
+  </section>
+
+  <script src="chat.js"></script>
+</body>
+</html>
