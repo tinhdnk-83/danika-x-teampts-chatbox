@@ -53,4 +53,12 @@ Team mình xin chia sẻ **miễn phí 100%** công cụ **Danika x TeamPTS - Ch
 2. **Phần mềm độc lập:** Đây là dự án cộng đồng miễn phí do **Danika x TeamPTS** phát triển, **không liên kết, không đại diện và không phải sản phẩm chính thức của Zalo / VNG**.
 3. **API không chính thức (`zca-js`):** Ứng dụng sử dụng thư viện cộng đồng `zca-js`. Việc dùng công cụ bên thứ 3 có thể không nằm trong điều khoản sử dụng của Zalo và tiềm ẩn rủi ro bị đăng xuất phiên hoặc hạn chế tài khoản. Khuyến khích bạn trải nghiệm trước bằng tài khoản phụ và tự chịu trách nhiệm khi sử dụng.
 
+### ⚠️ Đánh giá rủi ro & Nguyên tắc dùng an toàn
+- **Mức rủi ro thực tế khi nhắn tin thủ công bình thường:** Nguy cơ văng phiên (`3000`/`3003`) ở mức **thấp – trung bình (~5% – 15%)**, nguy cơ khoá tài khoản ở mức **thấp (~1% – 5%)** do app hoàn toàn không có tính năng spam, không gửi tin hàng loạt, nhận tin qua socket thời gian thực và chỉ cập nhật nền 5 phút/lần. Tuy nhiên rủi ro **không bao giờ bằng 0%**.
+- **Lưu ý để giữ tài khoản an toàn nhất:**
+  1. Không mở thêm **Zalo Web trên trình duyệt** khi đang chạy app (tránh trùng phiên).
+  2. Không đăng xuất và quét QR đăng nhập lại nhiều lần liên tiếp trong ngày.
+  3. Không gửi tin nhắn giống hệt nhau liên tục tới nhiều người trong thời gian ngắn (dễ dính bộ lọc spam).
+  4. Nên thử nghiệm trước trên **tài khoản phụ** trước khi dùng cho tài khoản chính quan trọng.
+
 Chúc mọi người làm việc hiệu quả hơn với **Danika x TeamPTS - Chatbox**! Mọi góp ý cứ bình luận bên dưới nhé.

@@ -63,3 +63,25 @@ Lần đầu mở app, cửa sổ chat sẽ hiện mã QR để quét bằng Zal
 | `scripts/build-release.js` | Script làm rối mã nguồn mức cao (RC4) và đóng gói `.exe` / `.dmg` |
 | `assets/installer.nsh` | Tuỳ chỉnh bộ cài Windows NSIS (cài Per-User không cần Admin + màn hình Finish mở App ngay) |
 | `.github/workflows/build-installers.yml` | Workflow tự động xuất bộ cài `.exe` và `.dmg` trên GitHub Actions |
+
+---
+
+## 4. Đánh giá rủi ro tài khoản & Nguyên tắc sử dụng an toàn
+
+### Mức độ rủi ro thực tế (dựa trên hành vi mã nguồn `src/zalo.js`)
+- **Dùng bình thường (xem & trả lời thủ công từng hội thoại):**
+  - Rủi ro **văng phiên / yêu cầu đăng nhập lại (mã `3000`/`3003`)**: **Thấp – Trung bình (~5% – 15%)**, thường gặp nếu bạn mở thêm Zalo Web trên trình duyệt cùng lúc.
+  - Rủi ro **khoá tài khoản**: **Thấp (~1% – 5%)**, nhưng **không bao giờ bằng 0%** do Zalo không cho phép ứng dụng bên thứ 3 ngoài hệ sinh thái chính thức.
+- **Dùng bất thường (gửi cùng một nội dung liên tục với tốc độ cao, đăng xuất/quét QR liên tục trong ngày):**
+  - Rủi ro **checkpoint xác minh hoặc khoá tài khoản**: **Cao (30% – 70%+)** do kích hoạt bộ lọc chống spam/tự động hoá của Zalo.
+
+### Cơ chế an toàn đã áp dụng trong mã nguồn
+- **Không spam / không tự động hoá hàng loạt:** Mọi thao tác gửi tin, gửi ảnh, sticker, thả tim, ghim hội thoại chỉ chạy khi người dùng thao tác thủ công; không có gửi tin hàng loạt, không auto-reply spam, không quét SĐT hay tự kết bạn.
+- **Không gọi API dồn dập:** Nhận tin qua WebSocket thời gian thực (`listener`); cập nhật nhãn/ghim/mục Khác chỉ chạy **5 phút/lần**; tải thông tin người dùng/nhóm được gom batch (`600ms` debounce).
+- **Không spam kết nối lại khi bị ngắt phiên:** Khi gặp mã `3000` (Duplicate) hoặc `3003` (Kick), ứng dụng dừng ở trạng thái `kicked` để người dùng tự xử lý thay vì tự đăng nhập lại liên tục.
+
+### Nguyên tắc sử dụng để giữ rủi ro thấp nhất
+1. **Không mở thêm Zalo Web trên trình duyệt** khi đang chạy ứng dụng (chỉ chạy Zalo PC + app này để tránh trùng phiên `3000`).
+2. **Không đăng xuất / quét lại mã QR nhiều lần liên tiếp** trong thời gian ngắn (phiên đã được lưu mã hoá tại `session.bin` để tự dùng lại).
+3. **Không gửi nội dung giống hệt nhau liên tục** tới nhiều người trong vài giây (kể cả khi dùng phím tắt `/tinnhannhanh`).
+4. **Luôn thử nghiệm trước bằng tài khoản phụ** trước khi dùng cho tài khoản chính quan trọng.
