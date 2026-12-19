@@ -64,7 +64,7 @@ function main() {
   const nsiPath = path.join(WORK_DIR, "installer.nsi");
 
   const nsiContent = `\uFEFFUnicode true
-SetCompressor /SOLID lzma
+SetCompressor zlib
 
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
@@ -102,6 +102,18 @@ FunctionEnd
 
 !insertmacro MUI_LANGUAGE "English"
 
+Function .onInit
+  SetShellVarContext current
+  ReadEnvStr $0 "LOCALAPPDATA"
+  StrCmp $0 "" 0 +2
+  StrCpy $0 "$PROFILE\\AppData\\Local"
+  StrCpy $INSTDIR "$0\\Programs\\BongBongChat"
+FunctionEnd
+
+Function un.onInit
+  SetShellVarContext current
+FunctionEnd
+
 Section "Install"
   ; Đóng tiến trình cũ đang chạy (nếu có) trước khi cập nhật file .exe
   nsExec::ExecToStack 'taskkill /F /IM BongBongChat.exe'
@@ -118,6 +130,9 @@ Section "Install"
   Delete "$INSTDIR\\*.bin"
   Delete "$INSTDIR\\icudtl.dat"
   Delete "$INSTDIR\\LICENSES.chromium.html"
+  Delete "$INSTDIR\\LICENSE.electron.txt"
+  Delete "$INSTDIR\\vk_swiftshader_icd.json"
+  Delete "$INSTDIR\\Uninstall BongBongChat.exe"
 
   File "${stagedExe.replace(/\\/g, "\\\\")}"
   File "${stagedIco.replace(/\\/g, "\\\\")}"
@@ -159,7 +174,7 @@ SectionEnd
   fs.writeFileSync(nsiPath, nsiContent, "utf8");
   const makensis = findMakensis();
   console.log("2. Đóng gói bộ cài NSIS (.exe):", makensis);
-  const nsisRes = spawnSync(makensis, [nsiPath], { stdio: "inherit" });
+  const nsisRes = spawnSync(makensis, ["-INPUTCHARSET", "UTF8", nsiPath], { stdio: "inherit" });
   if (nsisRes.status !== 0) {
     process.exit(nsisRes.status || 1);
   }
