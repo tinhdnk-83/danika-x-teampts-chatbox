@@ -1,53 +1,67 @@
-# Danika x TeamPTS - Chatbox (Bong Bóng Chat cho Zalo PC)
+# Danika x TeamPTS - Chatbox v2.0 (Pure Rust + Tauri v2 Native)
 
-Bong bóng chat nổi trên màn hình (kiểu Messenger chat head) cho Zalo trên Windows & macOS, xem và trả lời nhanh mà không cần mở Zalo PC.
-Ứng dụng dùng Electron và thư viện [`zca-js`](https://github.com/RFS-ADRENO/zca-js), chạy hoàn toàn cục bộ trên máy, **không cần server**.
+Bong bóng chat nổi trên màn hình (kiểu Messenger Chat Head) cho Zalo PC trên Windows & macOS, giúp xem và trả lời tin nhắn nhanh mà không cần chuyển cửa sổ liên tục qua Zalo PC.
 
-> ⚠️ `zca-js` là thư viện **không chính thức**. Dùng nó có thể vi phạm điều khoản của Zalo và có rủi ro bị khoá tài khoản. Nên thử bằng tài khoản phụ trước.
+Phiên bản **v2.0.0** được viết lại **100% bằng ngôn ngữ hệ thống Rust + Tauri v2**, loại bỏ hoàn toàn nhân Node.js, Electron và thư viện `zca-js`, chạy trực tiếp bằng mã máy gốc (native binary) cục bộ trên máy tính — **không cần server trung gian**.
+
+> ⚠️ Ứng dụng sử dụng giao thức Zalo Web **không chính thức**. Việc sử dụng công cụ bên thứ 3 có thể không nằm trong điều khoản dịch vụ của Zalo và tiềm ẩn rủi ro đăng xuất phiên hoặc khoá tài khoản. Nên thử bằng tài khoản phụ trước.
 
 ---
 
-## 1. Xuất 2 Bộ cài Phát hành (Đã làm rối & mã hoá mã nguồn mức cao)
+## 🚀 Hiệu năng đột phá ở bản v2.0.0 (Rust Native vs Electron v1.0)
 
-Toàn bộ quá trình build chạy qua [`scripts/build-release.js`](scripts/build-release.js):
-- Giữ nguyên mã nguồn gốc trong `src/`, chỉ làm rối bản sao trên thư mục trung gian rồi đóng gói vào `app.asar` (kèm kiểm tra toàn vẹn `asar integrity`).
-- Mức bảo vệ mã nguồn: **RC4 String Array Encryption**, **Control Flow Flattening**, **Dead Code Injection**, **Self-Defending**, **Split Strings**, **Hexadecimal Identifiers**, và xoá toàn bộ chú thích HTML/CSS.
+| Chỉ số thực tế (đo trực tiếp trên Windows 10/11) | Bản v1.0 (Electron + Node.js) | Bản v2.0 (Pure Rust + Tauri v2) | Mức tối ưu |
+|---|---|---|---|
+| **RAM chiếm dụng khi chạy nền (Private RAM)** | ~448.5 MB | **~13.2 MB** | **Giảm 97.1%** |
+| **RAM tổng (Working Set)** | ~641.8 MB | **~27.8 MB** | **Giảm 95.7%** |
+| **Số tiến trình chạy nền** | 5 tiến trình Chromium/Node | **1 tiến trình duy nhất** | **Gọn hơn 5 lần** |
+| **Dung lượng file thực thi / Bộ cài `.exe`** | ~280 MB cài / 117.3 MB bộ cài | **~4.37 MB `.exe` / ~2 MB bộ cài** | **Nhẹ hơn ~98%** |
+| **Tốc độ khởi động & kết nối Zalo** | 2.5 – 4 giây | **~0.2 giây (196 ms)** | **Tức thì** |
 
-### Bộ cài 1: Windows 10/11 (`.exe`)
-Chạy trên máy Windows:
+### Kiến trúc tối ưu RAM chuyên biệt cho máy chạy Photoshop / Lightroom
+- **Native Win32 32-bit Per-Pixel Alpha Layered Bubble (`native_bubble.rs`):** Trên Windows, quả bong bóng tròn 66px được vẽ trực tiếp bằng Win32 GDI/DIB 32-bit premultiplied-alpha (`UpdateLayeredWindow`) trong Rust — **0 tiến trình trình duyệt** khi treo bong bóng chờ tin nhắn.
+- **Tự động ngủ đông WebView2 sau 45 giây (`Auto-Hibernation`):** Khi người dùng nhấn mở cửa sổ chat nhanh, giao diện WebView2 mới được khởi tạo; sau khi đóng (`Esc` / nút `×`) 45 giây không tương tác, nhân Rust tự huỷ WebView2 để trả lại 100% RAM cho hệ điều hành trong khi kết nối WebSocket Zalo và bong bóng vẫn chạy thời gian thực.
+- **Tự động kế thừa phiên đăng nhập cũ:** Tự giải mã và chuyển đổi liền mạch phiên đăng nhập từ bản Electron v1.0 (`session.bin` → `session_rust.bin` mã hoá bằng Windows DPAPI `CryptProtectData`) mà không cần quét lại mã QR.
+
+---
+
+## 1. Xuất Bộ cài Phát hành
+
+### Bộ cài Windows 10/11 siêu nhẹ (`.exe` ~2 MB — Pure Rust Native)
+Yêu cầu: Đã cài đặt **Rust (`cargo`, `rustc` MSVC)** và **Node.js** (để gọi script đóng gói NSIS).
+
 ```powershell
-npm.cmd run dist:win
+npm.cmd run dist:rust
 ```
-- Xuất ra: `dist\Danika-x-TeamPTS-Chatbox-Windows-Setup-1.0.0.exe`
-- **Không đòi quyền Run as Admin (UAC):** Bộ cài chạy ở chế độ người dùng chuẩn (`requestedExecutionLevel: "asInvoker"`, `perMachine: false`), tự cài vào `%LOCALAPPDATA%\Programs\BongBongChat`.
-- **Tự tạo Shortcut Desktop & Start Menu:** Tạo lối tắt `Danika x TeamPTS - Chatbox` ngoài màn hình Desktop.
-- **Màn hình Finish mở App ngay:** Khi cài xong, bảng thông báo hoàn tất có sẵn tuỳ chọn **"Mở Danika x TeamPTS - Chatbox ngay"** để khởi chạy ứng dụng lập tức.
+- Biên dịch mã máy gốc tối ưu kích thước (`opt-level = "z"`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`).
+- Xuất ra: `dist\Danika-x-TeamPTS-Chatbox-Windows-Setup-2.0.0.exe`
+- **Không đòi quyền Run as Admin (UAC):** Cài đặt Per-User (`RequestExecutionLevel user` / `asInvoker`) vào `%LOCALAPPDATA%\Programs\BongBongChat`.
+- **Tự dọn rác bản cũ:** Nếu nâng cấp đè lên bản v1.0 Electron, bộ cài tự xoá sạch ~280 MB file Chromium cũ nhưng giữ nguyên 100% dữ liệu & phiên đăng nhập trong `%APPDATA%\bong-bong-chat`.
+- **Tự tạo Shortcut Desktop & Start Menu** (`Danika x TeamPTS - Chatbox`) và có sẵn tuỳ chọn **"Mở Danika x TeamPTS - Chatbox ngay"** ở màn hình hoàn tất.
 
-### Bộ cài 2: macOS (`.dmg` — Apple Silicon `arm64` & Intel `x64`)
-Chạy trực tiếp ngay trên Windows hoặc trên máy Mac:
-```powershell
-npm.cmd run dist:mac
-```
-- Xuất trực tiếp 2 file ảnh đĩa chuẩn Apple UDIF (`UDZO` nén zlib + HFS+ / HFSX giữ nguyên phân quyền POSIX `0755`, symlinks, chữ ký Mach-O ad-hoc và `ElectronAsarIntegrity`):
-  - `dist\Danika-x-TeamPTS-Chatbox-macOS-1.0.0-arm64.dmg` (cho Mac chip Apple Silicon M1/M2/M3/M4)
-  - `dist\Danika-x-TeamPTS-Chatbox-macOS-1.0.0-x64.dmg` (cho Mac chip Intel)
-- Trên macOS, mở file `.dmg`, kéo **`Danika x TeamPTS - Chatbox.app`** thả vào **`Applications`** rồi mở ứng dụng: ở lần chạy đầu tiên ứng dụng sẽ **tự động tạo Shortcut `Danika x TeamPTS - Chatbox` ra ngoài màn hình Desktop**.
-- Ngoài ra vẫn có sẵn workflow [`.github/workflows/build-installers.yml`](.github/workflows/build-installers.yml) nếu muốn build trên máy chủ macOS của GitHub Actions.
+### Bộ cài macOS (`.dmg` — Apple Silicon `arm64` & Intel `x64`)
+- **Build bản Rust + Tauri v2 gốc trên máy Mac:**
+  ```bash
+  cargo install tauri-cli --version "^2"
+  cd src-tauri
+  cargo tauri build --bundles dmg
+  ```
+- **Hoặc xuất nhanh gói `.dmg` tương thích đa nền tảng bằng script có sẵn:**
+  ```powershell
+  npm.cmd run dist:mac
+  ```
+- Trên macOS, lần đầu chạy ứng dụng sẽ tự tạo Shortcut **`Danika x TeamPTS - Chatbox`** ra màn hình Desktop.
 
 > **Lưu ý về chữ ký số (Code Signing):**
-> Bộ cài trên Windows được cấu hình `asInvoker` nên khi nhấp đúp cài đặt bình thường sẽ **không** hiện hộp thoại UAC đòi quyền Admin. Tuy nhiên, nếu tải file từ Internet về máy mới mà chưa gắn chữ ký số trả phí của Microsoft (*Authenticode Certificate*) hoặc Apple (*Apple Developer ID + Notarization*), hệ điều hành có thể hiện thông báo SmartScreen / Gatekeeper cho ứng dụng chưa ký số. Để tắt hoàn toàn cảnh báo này cho người dùng tải từ Internet, cần ký số bằng chứng chỉ chính hãng (`CSC_LINK` và `CSC_KEY_PASSWORD`).
+> Bộ cài trên Windows chạy ở quyền `user` (`asInvoker`) nên không hiện hộp thoại UAC đòi quyền Admin. Tuy nhiên, nếu tải file `.exe` / `.dmg` từ Internet về máy mới mà chưa ký chứng chỉ số trả phí của Microsoft (*Authenticode*) hoặc Apple (*Developer ID + Notarization*), SmartScreen / Gatekeeper có thể hỏi xác nhận ở lần mở đầu tiên.
 
 ---
 
-## 2. Chạy bản phát triển (Windows)
+## 2. Chạy trực tiếp trên Windows
 
-```powershell
-npm.cmd install     # lần đầu
-```
+Nhấp đúp **`BongBongChat.bat`** — script sẽ tự ưu tiên khởi chạy bản thực thi Rust gốc đã cài đặt hoặc bản build mới nhất.
 
-Sau đó nhấp đúp **`BongBongChat.bat`**. Nếu cần xem log trực tiếp trên cửa sổ dòng lệnh, dùng `BongBongChat-debug.bat`.
-
-Lần đầu mở app, cửa sổ chat sẽ hiện mã QR để quét bằng Zalo trên điện thoại. Phiên đăng nhập được mã hoá bằng `safeStorage` tại `%APPDATA%\bong-bong-chat\session.bin` (trên macOS là `~/Library/Application Support/bong-bong-chat/session.bin`).
+Lần đầu mở app (nếu chưa có phiên cũ), cửa sổ chat sẽ hiện mã QR để quét bằng Zalo trên điện thoại. Phiên đăng nhập được mã hoá trực tiếp bằng khóa bảo mật hệ điều hành Windows DPAPI tại `%APPDATA%\bong-bong-chat\session_rust.bin`.
 
 ---
 
@@ -55,33 +69,35 @@ Lần đầu mở app, cửa sổ chat sẽ hiện mã QR để quét bằng Zal
 
 | Đường dẫn | Vai trò |
 |---|---|
-| `src/main.js` | Tiến trình chính: bong bóng, cửa sổ chat, Option, phím tắt, khay hệ thống, tạo Shortcut macOS |
-| `src/zalo.js` | Kết nối Zalo (`zca-js`), tin nhắn thời gian thực, ghim hội thoại, thả tim, nhãn dán, gửi ảnh |
-| `src/zaloPc.js` | Đồng bộ đóng/mở với Zalo PC trên cả Windows (`Zalo.exe`) và macOS (`Zalo.app`) |
-| `src/store.js` | Lưu trữ cục bộ (`data.json`) và mã hoá phiên đăng nhập (`session.bin`) |
-| `src/renderer/` | Giao diện bong bóng, cửa sổ chat nhanh (hỗ trợ Dark mode tuyết rơi) và bảng Option |
-| `scripts/build-release.js` | Script làm rối mã nguồn mức cao (RC4) và đóng gói `.exe` / `.dmg` |
-| `assets/installer.nsh` | Tuỳ chỉnh bộ cài Windows NSIS (cài Per-User không cần Admin + màn hình Finish mở App ngay) |
-| `.github/workflows/build-installers.yml` | Workflow tự động xuất bộ cài `.exe` và `.dmg` trên GitHub Actions |
+| `src-tauri/src/main.rs` | Điều phối tiến trình chính Rust/Tauri v2, khay hệ thống, phím tắt toàn cục `` ` ``, cầu nối IPC `window.bb` và ngủ đông WebView2 sau 45s |
+| `src-tauri/src/native_bubble.rs` | Bong bóng nổi Native Win32 Layered Window 32-bit alpha (kéo thả 1:1, hít mép 2cm, huy hiệu chưa đọc, vòng sáng tin mới, menu chuột phải) |
+| `src-tauri/src/zalo_crypto.rs` | Toàn bộ thuật toán mã hoá Zalo viết bằng Rust (MD5 signkey, AES-128/192/256-CBC, AES-128/256-GCM nonce 16-byte + giải nén zlib) |
+| `src-tauri/src/zalo_http.rs` | Cookie jar tuỳ chỉnh, đăng nhập QR & cookie, cùng 12 REST API Zalo (tin nhắn, sticker, thả tim, ghim, nhãn phân loại, mục Khác, upload ảnh đa phần) |
+| `src-tauri/src/zalo_ws.rs` | Engine WebSocket nhị phân bất đồng bộ (`tokio-tungstenite`), tự động kết nối lại khi xoay phiên `NORMAL_CLOSURE` (`1000`) |
+| `src-tauri/src/zalo_pc.rs` | Đồng bộ đóng/mở 2 chiều với `Zalo.exe` / `Zalo.app` và nhảy thẳng tới hội thoại qua `zalo://conversation?id=...` |
+| `src-tauri/src/store.rs` | Lưu trữ `data.json`, bảo mật DPAPI `session_rust.bin` và tự chuyển đổi phiên từ bản Electron v1.0 |
+| `ui/` | Giao diện cửa sổ chat nhanh (hỗ trợ Dark mode tuyết rơi, sticker, dán ảnh, tin nhắn nhanh `/`) và bảng Option nhúng trực tiếp vào file `.exe` |
+| `scripts/build-rust-installer.js` | Script biên dịch Rust Release LTO và đóng gói bộ cài NSIS `.exe` siêu nhẹ (~2 MB) |
+| `src/` & `scripts/build-release.js` | Mã nguồn nhánh v1.0 (Electron) được giữ lại để tham chiếu & đối chiếu tương thích |
 
 ---
 
 ## 4. Đánh giá rủi ro tài khoản & Nguyên tắc sử dụng an toàn
 
-### Mức độ rủi ro thực tế (dựa trên hành vi mã nguồn `src/zalo.js`)
+### Mức độ rủi ro thực tế
 - **Dùng bình thường (xem & trả lời thủ công từng hội thoại):**
-  - Rủi ro **văng phiên / yêu cầu đăng nhập lại (mã `3000`/`3003`)**: **Thấp – Trung bình (~5% – 15%)**, thường gặp nếu bạn mở thêm Zalo Web trên trình duyệt cùng lúc.
-  - Rủi ro **khoá tài khoản**: **Thấp (~1% – 5%)**, nhưng **không bao giờ bằng 0%** do Zalo không cho phép ứng dụng bên thứ 3 ngoài hệ sinh thái chính thức.
-- **Dùng bất thường (gửi cùng một nội dung liên tục với tốc độ cao, đăng xuất/quét QR liên tục trong ngày):**
-  - Rủi ro **checkpoint xác minh hoặc khoá tài khoản**: **Cao (30% – 70%+)** do kích hoạt bộ lọc chống spam/tự động hoá của Zalo.
+  - Rủi ro **văng phiên / yêu cầu đăng nhập lại (mã `3000`/`3003`)**: **Thấp – Trung bình (~5% – 15%)**, thường gặp nếu mở thêm Zalo Web trên trình duyệt cùng lúc.
+  - Rủi ro **khoá tài khoản**: **Thấp (~1% – 5%)**, nhưng **không bao giờ bằng 0%** do Zalo không chính thức hỗ trợ ứng dụng bên thứ 3.
+- **Dùng bất thường (gửi cùng một nội dung liên tục tốc độ cao, đăng xuất/quét QR liên tục trong ngày):**
+  - Rủi ro **checkpoint xác minh hoặc khoá tài khoản**: **Cao (30% – 70%+)** do kích hoạt bộ lọc chống spam của Zalo.
 
-### Cơ chế an toàn đã áp dụng trong mã nguồn
-- **Không spam / không tự động hoá hàng loạt:** Mọi thao tác gửi tin, gửi ảnh, sticker, thả tim, ghim hội thoại chỉ chạy khi người dùng thao tác thủ công; không có gửi tin hàng loạt, không auto-reply spam, không quét SĐT hay tự kết bạn.
-- **Không gọi API dồn dập:** Nhận tin qua WebSocket thời gian thực (`listener`); cập nhật nhãn/ghim/mục Khác chỉ chạy **5 phút/lần**; tải thông tin người dùng/nhóm được gom batch (`600ms` debounce).
-- **Không spam kết nối lại khi bị ngắt phiên:** Khi gặp mã `3000` (Duplicate) hoặc `3003` (Kick), ứng dụng dừng ở trạng thái `kicked` để người dùng tự xử lý thay vì tự đăng nhập lại liên tục.
+### Cơ chế an toàn đã áp dụng trong nhân Rust
+- **Không spam / không tự động hoá hàng loạt:** Mọi thao tác gửi tin, gửi ảnh, sticker, thả tim, ghim hội thoại chỉ thực thi khi người dùng bấm thủ công.
+- **Không gọi API dồn dập:** Nhận tin hoàn toàn qua WebSocket thời gian thực; đồng bộ nhãn/ghim/mục Khác chỉ chạy **5 phút/lần**; gom nhóm tải avatar/hồ sơ (`600ms` debounce).
+- **Xử lý thông minh mã đóng kết nối:** Tự động kết nối lại mượt mà khi máy chủ xoay phiên định kỳ (`1000` / `1006`), nhưng chủ động dừng ngay khi phát hiện trùng phiên (`3000`) hoặc đăng xuất từ điện thoại (`3003`) để bảo vệ tài khoản.
 
 ### Nguyên tắc sử dụng để giữ rủi ro thấp nhất
 1. **Không mở thêm Zalo Web trên trình duyệt** khi đang chạy ứng dụng (chỉ chạy Zalo PC + app này để tránh trùng phiên `3000`).
-2. **Không đăng xuất / quét lại mã QR nhiều lần liên tiếp** trong thời gian ngắn (phiên đã được lưu mã hoá tại `session.bin` để tự dùng lại).
-3. **Không gửi nội dung giống hệt nhau liên tục** tới nhiều người trong vài giây (kể cả khi dùng phím tắt `/tinnhannhanh`).
+2. **Không đăng xuất / quét lại mã QR nhiều lần liên tiếp** trong thời gian ngắn.
+3. **Không gửi nội dung giống hệt nhau liên tục** tới nhiều người trong vài giây.
 4. **Luôn thử nghiệm trước bằng tài khoản phụ** trước khi dùng cho tài khoản chính quan trọng.

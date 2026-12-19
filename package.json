@@ -1,13 +1,14 @@
 {
   "name": "bong-bong-chat",
   "productName": "BongBongChat",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Bong bong chat cho Zalo PC",
   "author": "Danika",
   "main": "src/main.js",
   "scripts": {
     "start": "BongBongChat.bat",
-    "dist": "node scripts/build-release.js --win",
+    "dist": "node scripts/build-rust-installer.js",
+    "dist:rust": "node scripts/build-rust-installer.js",
     "dist:win": "node scripts/build-release.js --win",
     "dist:mac": "node scripts/build-release.js --mac"
   },

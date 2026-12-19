@@ -1,6 +1,13 @@
 @echo off
-set ELECTRON_RUN_AS_NODE=
-set "RT=%LOCALAPPDATA%\BongBongChat\electron"
-rem Electron crash khi nam trong thu muc co dau cach -> chep sang thu muc khong dau cach
-robocopy "%~dp0node_modules\electron\dist" "%RT%" /E /NFL /NDL /NJH /NJS /NP >nul
-start "" "%RT%\electron.exe" "%~dp0."
+if exist "%LOCALAPPDATA%\Programs\BongBongChat\BongBongChat.exe" (
+  start "" "%LOCALAPPDATA%\Programs\BongBongChat\BongBongChat.exe"
+  exit /b 0
+)
+if exist "%LOCALAPPDATA%\BongBongChat\rust-target\release\bong-bong-chat.exe" (
+  start "" "%LOCALAPPDATA%\BongBongChat\rust-target\release\bong-bong-chat.exe"
+  exit /b 0
+)
+echo Chua co ban bien dich Rust, dang build...
+cd /d "%~dp0"
+node scripts\build-rust-installer.js
+start "" "%LOCALAPPDATA%\BongBongChat\rust-target\release\bong-bong-chat.exe"

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' ipc: http://ipc.localhost https://ipc.localhost; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost https: http:; img-src 'self' https: http: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'" />
+<title>Option - Danika x TeamPTS - Chatbox</title>
+<link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <canvas id="fx"></canvas>
+  <header class="top">
+    <img class="logo-img" src="favicon.ico" alt="D" />
+    <div>
+      <div class="title">Option</div>
+      <div class="sub">Danika x TeamPTS - Chatbox</div>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button data-tab="about" class="tab active">Giới thiệu</button>
+    <button data-tab="qr" class="tab">Tin nhắn nhanh</button>
+    <button data-tab="keys" class="tab">Phím tắt</button>
+    <button data-tab="theme" class="tab">Giao diện</button>
+  </nav>
+
+  <!-- 1. Giới thiệu -->
+  <section id="tab-about" class="pane">
+    <button id="btnAbout" class="about-btn">✨ Giới thiệu Danika x TeamPTS</button>
+    <div id="credit" class="credit hidden">Cre Team Photoshop Danika 2026</div>
+    <p class="muted">Bong bóng chat cho Zalo PC – xem &amp; trả lời nhanh.</p>
+  </section>
+
+  <!-- 2. Tin nhắn nhanh -->
+  <section id="tab-qr" class="pane hidden">
+    <p class="muted">Gõ phím tắt (ví dụ <b>/donehinh</b>) trong ô nhập tin rồi bấm <b>Space</b> hoặc <b>Enter</b> để chèn tin nhắn mẫu. Gõ <b>/</b> để xem danh sách gợi ý.</p>
+    <div class="qr-form">
+      <input id="qrKey" placeholder="/phimtat" spellcheck="false" />
+      <textarea id="qrText" rows="3" placeholder="Nội dung tin nhắn mẫu..." spellcheck="false"></textarea>
+      <div class="row">
+        <button id="qrSave" class="primary">Thêm phím tắt</button>
+        <button id="qrCancel" class="ghost hidden">Huỷ sửa</button>
+      </div>
+    </div>
+    <input id="qrFilter" class="filter" placeholder="Tìm phím tắt..." spellcheck="false" />
+    <div id="qrList"></div>
+  </section>
+
+  <!-- 4. Phím tắt của app -->
+  <section id="tab-keys" class="pane hidden">
+    <div class="kgroup">Toàn máy tính</div>
+    <div class="krow"><span><kbd>`</kbd></span><span>Mở cửa sổ chat nhanh (bật/tắt trong menu khay hệ thống)</span></div>
+
+    <div class="kgroup">Cửa sổ chat nhanh</div>
+    <div class="krow"><span><kbd>Esc</kbd></span><span>Ẩn cửa sổ chat nhanh</span></div>
+    <div class="krow"><span><kbd>Enter</kbd></span><span>Gửi tin nhắn</span></div>
+    <div class="krow"><span><kbd>Shift</kbd> + <kbd>Enter</kbd></span><span>Xuống dòng</span></div>
+    <div class="krow"><span><kbd>Ctrl</kbd> + <kbd>Tab</kbd></span><span>Chuyển sang hội thoại (tab) kế tiếp</span></div>
+    <div class="krow"><span><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Tab</kbd></span><span>Quay lại hội thoại (tab) trước</span></div>
+    <div class="krow"><span><kbd>Ctrl</kbd> + <kbd>W</kbd></span><span>Đóng tab hội thoại đang chọn</span></div>
+    <div class="krow"><span><kbd>Ctrl</kbd> + <kbd>Q</kbd></span><span>Mở / đóng Danh sách hội thoại (nút ☰)</span></div>
+    <div class="krow"><span><kbd>Tab</kbd></span><span>Ẩn / hiện khu vực Thẻ phân loại</span></div>
+    <div class="krow"><span><kbd>Ctrl</kbd> + <kbd>V</kbd></span><span>Dán ảnh vào ô nhập (hoặc kéo thả ảnh vào cửa sổ)</span></div>
+    <div class="krow"><span><kbd>/</kbd>phímtắt + <kbd>Space</kbd> / <kbd>Enter</kbd></span><span>Chèn tin nhắn nhanh (gõ <kbd>/</kbd> để xem gợi ý)</span></div>
+    <div class="krow"><span><kbd>↑</kbd> <kbd>↓</kbd></span><span>Chọn trong danh sách gợi ý tin nhắn nhanh</span></div>
+
+    <div class="kgroup">Danh sách hội thoại</div>
+    <div class="krow"><span><kbd>PgUp</kbd></span><span>Lên đầu danh sách</span></div>
+    <div class="krow"><span>Chuột lên hội thoại + <kbd>G</kbd></span><span>Ghim / bỏ ghim hội thoại (đồng bộ với Zalo)</span></div>
+
+    <div class="kgroup">Chuột</div>
+    <div class="krow"><span>Bấm bong bóng</span><span>Mở / ẩn cửa sổ chat nhanh (mở đúng hội thoại có tin mới)</span></div>
+    <div class="krow"><span>Kéo bong bóng</span><span>Di chuyển tự do; cách mép &lt; 2cm thì tự dính vào mép</span></div>
+    <div class="krow"><span>Chuột phải bong bóng</span><span>Menu: mở chat, mở Zalo PC, tắt bong bóng…</span></div>
+    <div class="krow"><span>Dấu × trên bong bóng</span><span>Tắt bong bóng (Zalo PC vẫn chạy)</span></div>
+    <div class="krow"><span>♡ trên tin nhắn</span><span>Thả tim (đồng bộ sang Zalo PC)</span></div>
+    <div class="krow"><span>⌄⌄ góc dưới</span><span>Xuống tin nhắn mới nhất</span></div>
+
+    <div class="kgroup">Bảng Option</div>
+    <div class="krow"><span><kbd>Esc</kbd></span><span>Đóng bảng Option (hoặc bấm lại ⚙)</span></div>
+    <div class="krow"><span><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span><span>Lưu tin nhắn nhanh đang soạn</span></div>
+  </section>
+
+  <!-- 3. Giao diện -->
+  <section id="tab-theme" class="pane hidden">
+    <label class="switch-row">
+      <span>
+        <b>Dark mode</b><br />
+        <span class="muted">Giao diện tối cho cửa sổ chat nhanh và Option</span>
+      </span>
+      <span class="switch"><input type="checkbox" id="darkToggle" /><span class="slider"></span></span>
+    </label>
+  </section>
+
+  <script src="options.js"></script>
+</body>
+</html>
