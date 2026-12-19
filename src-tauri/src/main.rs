@@ -37,6 +37,8 @@ const SNAP_DISTANCE: f64 = 76.0; // ~2cm DIP
 const EDGE_MARGIN: f64 = 6.0;
 const SINGLE_INSTANCE_ADDR: &str = "127.0.0.1:49381";
 const CHAT_HIBERNATE_MS: i64 = 45_000; // Ẩn cửa sổ chat quá 45s -> tự giải phóng hoàn toàn WebView2 để trả RAM về ~16MB
+#[cfg(target_os = "windows")]
+const WEBVIEW2_BROWSER_ARGS: &str = "--disable-features=Translate,msWebOOUI,msPdfOOUI,msSmartScreenProtection,AutofillServerCommunication,MediaRouter --js-flags=--max-old-space-size=96";
 
 const BB_INIT_SCRIPT: &str = r#"
 (function () {
@@ -434,12 +436,16 @@ async fn ensure_chat_window(app: &AppHandle) -> Option<WebviewWindow> {
 
     #[cfg(target_os = "windows")]
     {
-        builder = builder.additional_browser_args(
-            "--disable-features=Translate,msWebOOUI,msPdfOOUI,AutofillServerCommunication,MediaRouter --js-flags=--max-old-space-size=96",
-        );
+        builder = builder.additional_browser_args(WEBVIEW2_BROWSER_ARGS);
     }
 
-    let win = builder.build().ok()?;
+    let win = match builder.build() {
+        Ok(w) => w,
+        Err(e) => {
+            log_line(&format!("Lỗi tạo cửa sổ chat: {}", e));
+            return None;
+        }
+    };
     if let Ok(ico) = Image::from_bytes(include_bytes!("../icons/icon.ico")) {
         let _ = win.set_icon(ico);
     }
@@ -596,7 +602,14 @@ async fn toggle_options_window(app: &AppHandle) {
         .min_inner_size(420.0, 480.0)
         .always_on_top(always_top)
         .theme(Some(if dark { Theme::Dark } else { Theme::Light }))
+        .visible(false)
         .initialization_script(BB_INIT_SCRIPT);
+
+    #[cfg(target_os = "windows")]
+    {
+        // Phải khớp 100% additional_browser_args với cửa sổ chat cùng UserDataFolder để tránh lỗi WebView2 0x8007139F (ERROR_INVALID_STATE)
+        builder = builder.additional_browser_args(WEBVIEW2_BROWSER_ARGS);
+    }
 
     if let Some(cwin) = app.get_webview_window("chat") {
         if cwin.is_visible().unwrap_or(false) {
@@ -604,23 +617,29 @@ async fn toggle_options_window(app: &AppHandle) {
             if let (Ok(cp), Ok(cs)) = (cwin.outer_position(), cwin.outer_size()) {
                 let cl = cp.to_logical::<f64>(sc);
                 let csz = cs.to_logical::<f64>(sc);
-                let (wa_x, wa_y, wa_w, _) = get_matching_work_area(app, cl.x, cl.y);
+                let (wa_x, wa_y, wa_w, wa_h) = get_matching_work_area(app, cl.x, cl.y);
                 let ox = if cl.x - 530.0 >= wa_x {
                     cl.x - 530.0
                 } else {
-                    (cl.x + csz.width + 10.0).min(wa_x + wa_w - 520.0)
+                    (cl.x + csz.width + 10.0).min(wa_x + wa_w - 520.0).max(wa_x)
                 };
-                builder = builder.position(ox.round(), cl.y.max(wa_y).round());
+                let oy = cl.y.clamp(wa_y, (wa_y + wa_h - 640.0).max(wa_y));
+                builder = builder.position(ox.round(), oy.round());
             }
         }
     }
 
-    if let Ok(win) = builder.build() {
-        if let Ok(ico) = Image::from_bytes(include_bytes!("../icons/icon.ico")) {
-            let _ = win.set_icon(ico);
+    match builder.build() {
+        Ok(win) => {
+            if let Ok(ico) = Image::from_bytes(include_bytes!("../icons/icon.ico")) {
+                let _ = win.set_icon(ico);
+            }
+            let _ = win.show();
+            let _ = win.set_focus();
         }
-        let _ = win.show();
-        let _ = win.set_focus();
+        Err(e) => {
+            log_line(&format!("Lỗi tạo cửa sổ options: {}", e));
+        }
     }
 }
 
@@ -1032,8 +1051,10 @@ async fn handle_menu_action(app: &AppHandle, id: &str) {
                 n
             };
             Store::schedule_save(&ctx.store);
-            if let Some(cw) = app.get_webview_window("chat") {
-                let _ = cw.set_always_on_top(next);
+            for lbl in ["chat", "options"] {
+                if let Some(w) = app.get_webview_window(lbl) {
+                    let _ = w.set_always_on_top(next);
+                }
             }
             refresh_tray_menu(app).await;
         }
@@ -1173,13 +1194,19 @@ async fn bb_invoke(app: AppHandle, channel: String, args: Vec<Value>) -> Result<
             Ok(Value::Null)
         }
         "options:open" => {
-            toggle_options_window(&app).await;
+            let a = app.clone();
+            tauri::async_runtime::spawn(async move {
+                toggle_options_window(&a).await;
+            });
             Ok(Value::Null)
         }
         "options:close" => {
-            if let Some(ow) = app.get_webview_window("options") {
-                let _ = ow.destroy();
-            }
+            let a = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Some(ow) = a.get_webview_window("options") {
+                    let _ = ow.destroy();
+                }
+            });
             Ok(Value::Null)
         }
         "qr:list" => {
@@ -1414,10 +1441,7 @@ fn main() {
     #[cfg(target_os = "windows")]
     {
         if std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_err() {
-            std::env::set_var(
-                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-                "--disable-features=Translate,msWebOOUI,msPdfOOUI,AutofillServerCommunication,MediaRouter --js-flags=--max-old-space-size=96",
-            );
+            std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", WEBVIEW2_BROWSER_ARGS);
         }
     }
 
