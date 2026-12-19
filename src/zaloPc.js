@@ -22,11 +22,23 @@ function findZaloExe() {
       }
     });
   }
-  const candidates = [
-    path.join(process.env.LOCALAPPDATA || "", "Programs", "Zalo", "Zalo.exe"),
-    path.join(process.env.ProgramFiles || "C:\\Program Files", "Zalo", "Zalo.exe"),
-    path.join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Zalo", "Zalo.exe"),
+  const baseDirs = [
+    path.join(process.env.LOCALAPPDATA || "", "Programs", "Zalo"),
+    path.join(process.env.ProgramFiles || "C:\\Program Files", "Zalo"),
+    path.join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Zalo"),
   ];
+  const candidates = baseDirs.map((d) => path.join(d, "Zalo.exe"));
+  // Một số bản Zalo PC cài theo thư mục phiên bản: Zalo\Zalo-26.x.x\Zalo.exe
+  for (const d of baseDirs) {
+    try {
+      const subs = fs
+        .readdirSync(d, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && /^Zalo-/i.test(e.name))
+        .map((e) => path.join(d, e.name, "Zalo.exe"))
+        .reverse();
+      candidates.push(...subs);
+    } catch {}
+  }
   return candidates.find((p) => {
     try {
       return fs.statSync(p).isFile();
@@ -36,11 +48,14 @@ function findZaloExe() {
   });
 }
 
+/** Trả về true/false, hoặc null nếu lệnh kiểm tra tiến trình bị lỗi tạm thời */
 function isZaloRunning() {
   if (IS_MAC) {
     return new Promise((resolve) => {
-      execFile("pgrep", ["-x", "Zalo"], (err, stdout) => {
-        resolve(!err && Boolean((stdout || "").trim()));
+      execFile("pgrep", ["-x", "Zalo"], { timeout: 5000 }, (err, stdout) => {
+        if (!err) return resolve(Boolean((stdout || "").trim()));
+        if (err.code === 1) return resolve(false);
+        resolve(null);
       });
     });
   }
@@ -48,9 +63,9 @@ function isZaloRunning() {
     execFile(
       "tasklist",
       ["/FI", `IMAGENAME eq ${PROCESS_NAME}`, "/NH", "/FO", "CSV"],
-      { windowsHide: true },
+      { windowsHide: true, timeout: 5000 },
       (err, stdout) => {
-        if (err) return resolve(false);
+        if (err) return resolve(null);
         resolve(stdout.toLowerCase().includes(`"${PROCESS_NAME.toLowerCase()}"`));
       }
     );
@@ -58,20 +73,36 @@ function isZaloRunning() {
 }
 
 class ZaloPcWatcher extends EventEmitter {
-  constructor(intervalMs = 2000) {
+  constructor(intervalMs = 3000) {
     super();
     this.intervalMs = intervalMs;
     this.running = null; // chưa biết
     this.timer = null;
+    this._checking = false;
+    this._missCount = 0;
   }
 
   start() {
     const tick = async () => {
-      const now = await isZaloRunning();
-      if (now !== this.running) {
-        const prev = this.running;
-        this.running = now;
-        this.emit(now ? "started" : "stopped", { initial: prev === null });
+      if (this._checking) return;
+      this._checking = true;
+      try {
+        const now = await isZaloRunning();
+        if (now === null) return; // bỏ qua nếu tasklist/pgrep bị nghẽn tạm thời
+        if (now === false && this.running === true) {
+          // Cần 2 lần kiểm tra liên tiếp không thấy Zalo.exe mới tính là đã tắt (chống nháy/ẩn nhầm bong bóng)
+          this._missCount++;
+          if (this._missCount < 2) return;
+        } else {
+          this._missCount = 0;
+        }
+        if (now !== this.running) {
+          const prev = this.running;
+          this.running = now;
+          this.emit(now ? "started" : "stopped", { initial: prev === null });
+        }
+      } finally {
+        this._checking = false;
       }
     };
     tick();

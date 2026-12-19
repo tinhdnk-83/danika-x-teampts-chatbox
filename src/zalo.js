@@ -93,6 +93,11 @@ class ZaloService extends EventEmitter {
     this._pendingUsers = new Set();
     this._pendingGroups = new Set();
     this._profileTimer = null;
+    this._gen = 0; // thế hệ kết nối hiện tại (chặn listener cũ chạy chồng nhau)
+    this._starting = null;
+    this._reconnectTimer = null;
+    this._retryAttempt = 0;
+    this._lastDupAt = 0;
   }
 
   setStatus(status, extra = {}) {
@@ -109,26 +114,102 @@ class ZaloService extends EventEmitter {
     return new Zalo({ selfListen: true, checkUpdate: false, logging: false });
   }
 
+  /** Dọn sạch hoàn toàn phiên WebSocket & timer cũ trước khi tạo kết nối mới */
+  _teardownApi() {
+    clearTimeout(this._reconnectTimer);
+    this._reconnectTimer = null;
+    clearInterval(this._onlineTimer);
+    clearInterval(this._labelTimer);
+    const old = this.api;
+    this.api = null;
+    if (old?.listener) {
+      try {
+        old.listener.canRetry = () => false;
+        old.listener.removeAllListeners();
+        old.listener.stop();
+      } catch {}
+    }
+  }
+
+  _isTransientNetworkError(e) {
+    const msg = String(e?.message || e || "").toLowerCase();
+    const code = String(e?.code || "").toUpperCase();
+    if (["ENOTFOUND", "ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "EAI_AGAIN", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"].includes(code)) {
+      return true;
+    }
+    return /timeout|timed out|network|fetch failed|socket hang up|econnreset|enotfound|eai_again|502|503|504/.test(msg);
+  }
+
+  _scheduleReconnect(reasonMsg = "Đang tự kết nối lại Zalo...", customDelayMs = null) {
+    clearTimeout(this._reconnectTimer);
+    const delays = [1500, 3000, 6000, 12000, 20000];
+    const delay = customDelayMs ?? delays[Math.min(this._retryAttempt, delays.length - 1)];
+    this._retryAttempt++;
+    this.setStatus("reconnecting", { message: reasonMsg });
+    console.log(`[zalo] tự kết nối lại sau ${delay}ms (lần ${this._retryAttempt}): ${reasonMsg}`);
+    this._reconnectTimer = setTimeout(() => {
+      this._reconnectTimer = null;
+      this.start();
+    }, delay);
+  }
+
+  /** Bấm "Kết nối lại" thủ công hoặc khi máy tính vừa thức dậy từ chế độ ngủ */
+  reconnectNow() {
+    this._retryAttempt = 0;
+    this._lastDupAt = 0;
+    clearTimeout(this._reconnectTimer);
+    this._reconnectTimer = null;
+    return this.start();
+  }
+
   /** Khởi động: thử đăng nhập lại bằng phiên đã lưu, nếu không có thì chờ quét QR */
   async start() {
+    if (this._starting) return this._starting;
+    this._starting = this._doStart().finally(() => {
+      this._starting = null;
+    });
+    return this._starting;
+  }
+
+  async _doStart() {
     const cred = this.store.loadCredentials();
-    if (!cred) return this.setStatus("logged_out");
-    this.setStatus("connecting");
+    if (!cred) {
+      this._teardownApi();
+      return this.setStatus("logged_out");
+    }
+    const gen = ++this._gen;
+    this._teardownApi();
+    this.setStatus(this._retryAttempt > 0 ? "reconnecting" : "connecting");
     try {
       const { Zalo } = await this.lib();
       const api = await this.newClient(Zalo).login(cred);
-      await this.onLoggedIn(api);
+      if (gen !== this._gen) {
+        try {
+          api?.listener?.stop();
+        } catch {}
+        return;
+      }
+      await this.onLoggedIn(api, gen);
     } catch (e) {
+      if (gen !== this._gen) return;
       console.error("[zalo] login bằng phiên cũ lỗi:", e?.message || e);
+      if (this._isTransientNetworkError(e)) {
+        return this._scheduleReconnect("Mất kết nối mạng tạm thời, đang thử kết nối lại...");
+      }
       this.setStatus("logged_out", { message: "Phiên đăng nhập đã hết hạn, vui lòng quét QR lại." });
     }
   }
 
   async loginQR() {
+    const gen = ++this._gen;
+    this._retryAttempt = 0;
+    this._lastDupAt = 0;
+    this._teardownApi();
     const { Zalo } = await this.lib();
     this.setStatus("qr_loading");
     try {
       const api = await this.newClient(Zalo).loginQR({}, (evt) => {
+        if (gen !== this._gen) return;
         switch (evt.type) {
           case LoginEvt.Generated:
             this.qr = "data:image/png;base64," + evt.data.image;
@@ -153,18 +234,22 @@ class ZaloService extends EventEmitter {
             break;
         }
       });
-      if (api) await this.onLoggedIn(api);
+      if (gen !== this._gen) return;
+      if (api) await this.onLoggedIn(api, gen);
     } catch (e) {
+      if (gen !== this._gen) return;
       console.error("[zalo] loginQR lỗi:", e);
       this.setStatus("logged_out", { message: "Đăng nhập thất bại: " + (e?.message || e) });
     }
   }
 
-  async onLoggedIn(api) {
+  async onLoggedIn(api, gen = this._gen) {
+    if (gen !== this._gen) return;
     this.api = api;
     this.setStatus("connecting");
     try {
       const info = await api.fetchAccountInfo();
+      if (gen !== this._gen) return;
       const p = info?.profile || info;
       this.store.data.me = {
         id: String(p.userId || api.getOwnId()),
@@ -175,15 +260,21 @@ class ZaloService extends EventEmitter {
     } catch (e) {
       console.warn("[zalo] fetchAccountInfo:", e?.message);
     }
+    if (gen !== this._gen) return;
 
     const l = api.listener;
     l.on("connected", () => {
+      if (gen !== this._gen) return;
+      this._retryAttempt = 0;
       this.setStatus("connected");
       clearInterval(this._onlineTimer);
       this._onlineTimer = setInterval(() => this.touchOnline(), 60 * 1000);
       // lần đầu đăng nhập: không đánh dấu tin cũ là chưa đọc
       if (!this.store.data.lastOnline) this.touchOnline();
-      // lấy lại tin đến trong lúc app tắt
+    });
+    l.once("cipher_key", () => {
+      if (gen !== this._gen) return;
+      // lấy lại tin đến trong lúc app tắt / mất kết nối (gọi sau khi đã nhận khoá giải mã cipher_key)
       try {
         l.requestOldMessages(ThreadType.User);
         l.requestOldMessages(ThreadType.Group);
@@ -191,23 +282,44 @@ class ZaloService extends EventEmitter {
         console.warn("[zalo] requestOldMessages:", e?.message);
       }
     });
-    l.on("message", (m) => this.handleMessage(m, false));
-    l.on("reaction", (r) => this.handleReaction(r));
+    l.on("message", (m) => gen === this._gen && this.handleMessage(m, false));
+    l.on("reaction", (r) => gen === this._gen && this.handleReaction(r));
     l.on("old_messages", (msgs) => {
+      if (gen !== this._gen) return;
       for (const m of msgs || []) this.handleMessage(m, true);
     });
     l.on("closed", (code, reason) => {
-      if (code === CloseReason.Duplicate || code === CloseReason.Kick) {
+      if (gen !== this._gen) return;
+      console.log("[zalo] ws closed:", code, reason || "");
+      this._teardownApi();
+      if (code === CloseReason.Kick) {
         this.setStatus("kicked", {
-          message: "Phiên bị ngắt vì tài khoản đăng nhập ở nơi khác (" + code + ").",
+          message: "Phiên bị ngắt từ thiết bị khác (3003). Bấm Kết nối lại để tiếp tục.",
         });
-      } else {
-        this.setStatus("disconnected", { message: reason || String(code) });
+        return;
       }
+      if (code === CloseReason.Duplicate) {
+        const now = Date.now();
+        if (now - this._lastDupAt < 45 * 1000) {
+          this.setStatus("kicked", {
+            message: "Tài khoản đang mở Zalo Web ở nơi khác (3000). Hãy đóng tab Zalo Web đó rồi bấm Kết nối lại.",
+          });
+          return;
+        }
+        this._lastDupAt = now;
+        this._scheduleReconnect("Đang đồng bộ lại kết nối Zalo...", 3500);
+        return;
+      }
+      // NORMAL_CLOSURE (1000), AbnormalClosure (1006) hoặc máy chủ Zalo xoay vòng kết nối sau vài giờ -> tự đăng nhập & mở lại socket mới
+      this._scheduleReconnect("Đang tự động làm mới kết nối Zalo...");
     });
-    l.on("disconnected", () => this.setStatus("reconnecting"));
+    l.on("disconnected", (code, reason) => {
+      if (gen !== this._gen) return;
+      console.log("[zalo] ws disconnected:", code, reason || "");
+    });
     l.on("error", (e) => console.warn("[zalo] listener error", e?.message || e));
-    l.start({ retryOnClose: true });
+    // Tắt retry ngầm của zca-js để tránh 2 listener cũ-mới tự đá nhau (mã 3000 -> NORMAL_CLOSURE); ZaloService tự quản lý kết nối lại sạch sẽ
+    l.start({ retryOnClose: false });
 
     this.refreshLabels();
     this.refreshOthers();
@@ -467,7 +579,9 @@ class ZaloService extends EventEmitter {
           this.store.addMessage(c.key, true, c.msg);
         }
       } catch (e) {
-        console.warn("[zalo] getGroupChatHistory:", e?.message);
+        if (!String(e?.message || "").includes("404")) {
+          console.warn("[zalo] getGroupChatHistory:", e?.message);
+        }
       }
     }
     return t.messages;
@@ -567,11 +681,9 @@ class ZaloService extends EventEmitter {
   }
 
   async logout() {
-    try {
-      this.api?.listener?.stop();
-    } catch {}
-    this.api = null;
-    clearInterval(this._labelTimer);
+    this._gen++;
+    this._retryAttempt = 0;
+    this._teardownApi();
     this.store.clearCredentials();
     this.setStatus("logged_out");
   }
@@ -626,10 +738,8 @@ class ZaloService extends EventEmitter {
 
   stop() {
     if (this.status === "connected") this.touchOnline();
-    clearInterval(this._onlineTimer);
-    try {
-      this.api?.listener?.stop();
-    } catch {}
+    this._gen++;
+    this._teardownApi();
   }
 }
 

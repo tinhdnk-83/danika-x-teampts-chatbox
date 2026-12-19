@@ -1,6 +1,6 @@
 // Tiến trình chính: bong bóng, cửa sổ chat, khay hệ thống, đồng bộ với Zalo PC
 const path = require("path");
-const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, Notification, globalShortcut, shell, nativeTheme } = require("electron");
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, Notification, globalShortcut, shell, nativeTheme, powerMonitor } = require("electron");
 const { Store } = require("./store");
 const { ZaloService } = require("./zalo");
 const { ZaloPcWatcher } = require("./zaloPc");
@@ -41,6 +41,8 @@ let optionsWin = null;
 let quitting = false;
 let zaloPcRunning = null; // null = chưa kiểm tra xong
 let lastChatBlur = 0;
+let draggingBubble = false;
+let dragResetTimer = null;
 
 // logo: Windows dùng favicon.ico (nét ở cỡ nhỏ cho cửa sổ/khay); macOS dùng icon.png
 const ICON = path.join(__dirname, "..", "assets", IS_MAC ? "icon.png" : "favicon.ico");
@@ -80,6 +82,13 @@ function createBubble() {
     bubbleWin?.webContents.forcefullyCrashRenderer();
   });
   bubbleWin.webContents.on("did-finish-load", () => broadcastUnread());
+  // Windows Win+D (Show Desktop) có thể thu nhỏ cả cửa sổ skipTaskbar -> tự khôi phục ngay
+  bubbleWin.on("minimize", () => {
+    if (!quitting) setTimeout(() => ensureBubbleAlive(), 80);
+  });
+  bubbleWin.on("hide", () => {
+    if (!quitting && shouldShowBubble()) setTimeout(() => ensureBubbleAlive(), 150);
+  });
   bubbleWin.on("closed", () => (bubbleWin = null));
 }
 
@@ -203,6 +212,7 @@ function positionChatNearBubble() {
 }
 
 function showChat(key, { focus = true } = {}) {
+  ensureBubbleAlive();
   if (!chatWin) createChat();
   if (key) openThread(key);
   if (!chatWin.isVisible()) positionChatNearBubble();
@@ -289,11 +299,50 @@ function unreadThreads() {
   return zalo.listThreads().filter((t) => t.unread > 0 && (!a || a.has(t.key)));
 }
 
+function shouldShowBubble() {
+  if (quitting || zaloPcRunning === null) return false;
+  return zaloPcRunning || !store.settings.syncClose;
+}
+
+function isBubbleOnScreen(b) {
+  const cx = b.x + b.width / 2;
+  const cy = b.y + b.height / 2;
+  return screen.getAllDisplays().some((d) => {
+    const w = d.workArea;
+    return cx >= w.x && cx <= w.x + w.width && cy >= w.y && cy <= w.y + w.height;
+  });
+}
+
+/** Tự phục hồi bong bóng nếu bị Win+D ẩn, trôi khỏi màn hình, mất lớp trong suốt sau khi ngủ/khoá máy */
+function ensureBubbleAlive({ reload = false } = {}) {
+  if (!store || draggingBubble || !shouldShowBubble()) return;
+  if (!bubbleWin || bubbleWin.isDestroyed()) {
+    createBubble();
+    bubbleWin.webContents.once("did-finish-load", () => {
+      if (shouldShowBubble()) bubbleWin.showInactive();
+      broadcastUnread();
+    });
+    return;
+  }
+  if (bubbleWin.isMinimized()) bubbleWin.restore();
+  const b = bubbleWin.getBounds();
+  if (b.width !== BUBBLE_SIZE || b.height !== BUBBLE_SIZE || !isBubbleOnScreen(b)) {
+    snapBubble();
+  }
+  if (!bubbleWin.isVisible()) {
+    bubbleWin.showInactive();
+  }
+  bubbleWin.setAlwaysOnTop(true, "screen-saver");
+  if (reload) {
+    bubbleWin.webContents.reload();
+  }
+}
+
 function refreshBubbleVisibility() {
   if (!bubbleWin || zaloPcRunning === null) return;
-  const shouldShow = zaloPcRunning || !store.settings.syncClose;
-  if (shouldShow) bubbleWin.showInactive();
-  else {
+  if (shouldShowBubble()) {
+    ensureBubbleAlive();
+  } else {
     bubbleWin.hide();
     hideChat();
   }
@@ -514,7 +563,7 @@ function registerIpc() {
     })(),
   }));
   ipcMain.handle("login:qr", () => zalo.loginQR());
-  ipcMain.handle("login:retry", () => zalo.start());
+  ipcMain.handle("login:retry", () => zalo.reconnectNow());
   ipcMain.handle("logout", () => zalo.logout());
   ipcMain.handle("threads:list", () => zalo.listThreads());
   ipcMain.handle("messages:get", async (_e, key) => (await zalo.getMessages(key)).map(stripMsg));
@@ -568,9 +617,16 @@ function registerIpc() {
   // nút X trên bong bóng: tắt hẳn bong bóng, KHÔNG tắt Zalo PC
   ipcMain.on("bubble:close", () => quitApp({ killZalo: false }));
   ipcMain.on("bubble:move", (_e, { x, y }) => {
+    draggingBubble = true;
+    clearTimeout(dragResetTimer);
+    dragResetTimer = setTimeout(() => (draggingBubble = false), 3000);
     bubbleWin?.setPosition(Math.round(x), Math.round(y));
   });
-  ipcMain.on("bubble:dragEnd", () => snapBubble());
+  ipcMain.on("bubble:dragEnd", () => {
+    draggingBubble = false;
+    clearTimeout(dragResetTimer);
+    snapBubble();
+  });
   ipcMain.on("bubble:menu", () => {
     Menu.buildFromTemplate([
       { label: "Mở cửa sổ chat", click: () => showChat() },
@@ -668,15 +724,28 @@ app.whenReady().then(() => {
     broadcastUnread();
   });
 
+  // Watchdog định kỳ 4s + sự kiện màn hình & thức dậy từ chế độ ngủ/khoá máy
+  setInterval(() => ensureBubbleAlive(), 4000);
+  screen.on("display-added", () => ensureBubbleAlive());
+  screen.on("display-removed", () => ensureBubbleAlive());
+  screen.on("display-metrics-changed", () => ensureBubbleAlive());
+  const onWake = () => {
+    ensureBubbleAlive({ reload: true });
+    if (zalo && !["connected", "connecting", "logged_out", "qr", "qr_loading", "scanned"].includes(zalo.status)) {
+      zalo.reconnectNow();
+    }
+  };
+  powerMonitor.on("resume", onWake);
+  powerMonitor.on("unlock-screen", onWake);
+
   zalo.start();
 });
 
 app.on("second-instance", (_e, argv = []) => {
   if (argv.includes("--options")) return openOptions(); // mở thẳng bảng Option từ dòng lệnh
-  // mở lại app khi đang chạy: tải lại bong bóng (phòng khi nó bị mất hiển thị) rồi hiện cửa sổ chat
+  // mở lại app khi đang chạy: khôi phục bong bóng (phòng khi nó bị mất hiển thị) rồi hiện cửa sổ chat
   if (bubbleWin && !bubbleWin.isDestroyed()) {
-    bubbleWin.reload();
-    bubbleWin.showInactive();
+    ensureBubbleAlive({ reload: true });
   } else resetBubble();
   showChat();
 });

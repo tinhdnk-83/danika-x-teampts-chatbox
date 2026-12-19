@@ -96,13 +96,19 @@ function renderStatus(st = {}) {
   dot.className = "dot " + (S.status === "connected" ? "on" : ["connecting", "reconnecting"].includes(S.status) ? "warn" : "");
 
   const banner = $("banner");
+  const bannerBtn = $("bannerBtn");
   if (["kicked", "disconnected"].includes(S.status)) {
     banner.classList.remove("hidden");
+    bannerBtn.disabled = false;
     $("bannerText").textContent = st.message || "Mất kết nối Zalo.";
   } else if (S.status === "reconnecting" || S.status === "connecting") {
     banner.classList.remove("hidden");
-    $("bannerText").textContent = "Đang kết nối Zalo...";
-  } else banner.classList.add("hidden");
+    bannerBtn.disabled = true;
+    $("bannerText").textContent = st.message || "Đang tự kết nối lại Zalo...";
+  } else {
+    bannerBtn.disabled = false;
+    banner.classList.add("hidden");
+  }
 }
 
 // ---------- render: nhãn ----------
